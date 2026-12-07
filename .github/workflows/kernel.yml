@@ -1,0 +1,69 @@
+name: kernel-build
+on: push
+jobs:
+  kernel:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    steps:
+      - name: system info
+        run: |
+          uname -a; nproc; free -g | head -2; df -h / | tail -1
+
+      - name: restore toolchain cache
+        id: tc
+        uses: actions/cache@v4
+        with:
+          path: /opt/unixnu-linux
+          key: unixnu-linux-toolchain-llvm58c46bae-v1
+
+      - name: checkout UniXNU
+        uses: actions/checkout@v4
+        with: { repository: mjq-3/UniXNU, ref: ath12k-fix, path: UniXNU }
+
+      - name: checkout device
+        uses: actions/checkout@v4
+        with: { repository: mjq-3/unixnu-fuxi, ref: kb-adsp, path: UniXNU-fuxi }
+
+      - name: install toolchain
+        if: steps.tc.outputs.cache-hit != 'true'
+        timeout-minutes: 60
+        run: sudo python3 UniXNU/scripts/linux/setup-toolchain.py /opt/unixnu-linux 2>&1 | tail -30
+
+      - name: save toolchain cache
+        if: steps.tc.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: /opt/unixnu-linux
+          key: unixnu-linux-toolchain-llvm58c46bae-v1
+
+      - name: verify toolchain
+        run: |
+          /opt/unixnu-linux/llvm/bin/clang --version | head -2
+          for t in ld64 mig lipo nm libtool; do printf '%-8s %s\n' "$t" "$(command -v $t || echo MISSING)"; done
+          xcrun --sdk iphoneos --show-sdk-path || true
+
+      - name: fetch and tree
+        env: { UNIXNU_TOOLCHAIN: /opt/unixnu-linux }
+        run: |
+          export PATH=/opt/unixnu-linux/bin:/opt/unixnu-linux/llvm/bin:$PATH
+          cd UniXNU
+          ./unixnu fetch -D ../UniXNU-fuxi 2>&1 | tail -20
+          ./unixnu tree  -D ../UniXNU-fuxi 2>&1 | tail -20
+
+      - name: build kernel
+        env: { UNIXNU_TOOLCHAIN: /opt/unixnu-linux }
+        run: |
+          export PATH=/opt/unixnu-linux/bin:/opt/unixnu-linux/llvm/bin:$PATH
+          cd UniXNU
+          ./unixnu build kernel -D ../UniXNU-fuxi 2>&1 | tail -60
+
+      - name: report output
+        if: always()
+        run: |
+          find . -name 'kernel.macho' -o -name '*.log' | head -40
+          for f in $(find . -name 'kernel.macho'); do
+            echo "=== $f ==="; ls -l "$f"; sha256sum "$f"
+          done
+          echo "--- last logs ---"
+          find UniXNU/out -name '*.log' -newer UniXNU/unixnu 2>/dev/null | head -5 | while read f; do
+            echo "### $f"; tail -30 "$f"; done
