@@ -1,0 +1,19 @@
+name: runner-probe
+on:
+  workflow_dispatch:
+jobs:
+  macos26:
+    runs-on: macos-26
+    steps:
+      - run: |
+          echo "macos-26 OK: $(sw_vers -productVersion) $(uname -m)"
+          xcodebuild -version || true
+          xcrun --sdk iphoneos --show-sdk-version || true
+  macos15:
+    runs-on: macos-15
+    steps:
+      - run: echo "macos-15 OK: $(sw_vers -productVersion)"
+  ubuntu:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "ubuntu OK: $(uname -a)"
