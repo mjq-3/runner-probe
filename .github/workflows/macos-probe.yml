@@ -1,0 +1,14 @@
+name: macos-probe
+on: push
+jobs:
+  macos26:
+    runs-on: macos-26
+    steps:
+      - run: |
+          echo "MACOS26_UP $(sw_vers -productVersion) $(uname -m)"
+          xcodebuild -version | head -2
+          xcrun --sdk iphoneos --show-sdk-version
+  macos15:
+    runs-on: macos-15
+    steps:
+      - run: echo "MACOS15_UP $(sw_vers -productVersion)"
